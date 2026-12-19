@@ -207,6 +207,7 @@ pub mod turn_files;
 mod turn_stop;
 pub mod update_restart;
 pub mod usage;
+pub mod verify;
 mod voice_call;
 pub mod wake;
 pub mod work_folds;
