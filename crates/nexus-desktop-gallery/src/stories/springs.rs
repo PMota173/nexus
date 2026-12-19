@@ -119,7 +119,8 @@ pub fn hover(s: &mut Sheet, _: &mut Window, _: &mut Context<Stage>) {
 
 pub fn menu_interrupt(s: &mut Sheet, _: &mut Window, cx: &mut Context<Stage>) {
     let p = s.palette();
-    let open = s.keep("open", || Rc::new(Cell::new(false)));
+    // Open at first, so a shot shows the menu.
+    let open = s.keep("open", || Rc::new(Cell::new(true)));
     let toggle = {
         let open = open.clone();
         cx.listener(move |_, _, _, cx| {
