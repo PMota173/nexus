@@ -7,8 +7,9 @@
 //! the same point each time.
 //!
 //! Hover, pressed and focused cells (`sheet::Probe`) need input. For each one, the runner moves the pointer to the
-//! piece's middle, presses it or clicks it and presses a key, draws a frame, and pastes that piece from it into the
-//! shot. One picture shows every state side by side.
+//! piece's middle, presses it or clicks it and presses a key, draws a frame (a fade toward the new state starts
+//! there), moves the clock on [`PROBE_SETTLE`], draws again, and pastes that piece from it into the shot. One picture
+//! shows every state side by side, each settled.
 //!
 //! `--diff BEFORE AFTER`: the stories whose pixels changed, with a picture of each change.
 
@@ -121,6 +122,8 @@ fn probe(app: &mut HeadlessAppContext, window: AnyWindowHandle, probed: Probed) 
             })?;
         }
     }
+    // A fade starts in the frame that first sees the new state, so draw that frame, then let the test clock run it.
+    frame(app, window)?;
     app.advance_clock(PROBE_SETTLE);
     app.run_until_parked();
     let shot = frame(app, window)?;
@@ -135,6 +138,7 @@ fn probe(app: &mut HeadlessAppContext, window: AnyWindowHandle, probed: Probed) 
         },
     )?;
     app.update_window(window, |_, window, cx| window.blur(cx))?;
+    frame(app, window)?;
     app.advance_clock(PROBE_SETTLE);
     app.run_until_parked();
     Ok(shot)
