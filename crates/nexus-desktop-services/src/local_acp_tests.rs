@@ -6,7 +6,7 @@ fn the_registry_stays_closed_on_every_sandbox_plan() {
     let home = crate::paths::test_root().join("home");
     let registry = crate::paths::local_acp_dir(&home);
     for os in [Os::Linux, Os::Mac, Os::Windows] {
-        let plan = plan(os, &home, &|_| None, None, false, None);
+        let plan = plan(os, &home, &|_| None, None, false, None, Some(1000));
         assert!(plan.closed.iter().any(|dir| registry.starts_with(dir)), "{os:?}");
         assert!(
             plan.open
