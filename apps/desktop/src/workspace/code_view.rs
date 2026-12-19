@@ -337,14 +337,7 @@ impl Workspace {
             if !self.hold_for_key(cx) {
                 let note = self.blocked_send_note(cx);
                 self.composer.edit(cx, |composer, _| composer.note = Some(note.into()));
-                // The Enter that tried to send is not part of the draft: it leaves the text as it was typed.
-                let typed = self.composer.text.read(cx).value().to_string();
-                if let Some(kept) = typed.strip_suffix('\n') {
-                    let kept = kept.to_string();
-                    self.composer
-                        .text
-                        .update(cx, |state, cx| state.set_value(kept, window, cx));
-                }
+                super::refused_enter::drop_refused_enter(&self.composer.text, window, cx);
             }
             cx.notify();
             return;
@@ -910,12 +903,7 @@ impl Workspace {
                         self.ide_active(),
                     )))
                     .child(
-                        div()
-                            .w_full()
-                            .max_w(px(self.composer_width()))
-                            .mx_auto()
-                            .px(px(24.))
-                            .pb(px(28.))
+                        self.dock_column()
                             .child(dock.unwrap_or_else(|| self.render_code_dock(view, palette, cx))),
                     ),
             )
@@ -2792,6 +2780,7 @@ impl Workspace {
 
     /// The composer; the question the agent waits on, in its place; or why it is read-only.
     fn render_dock(&self, view: &CodeView, palette: Palette, cx: &mut Context<Self>) -> AnyElement {
+        // Keep the dock's availability in sync with acp_review::Dock::for_workspace.
         if let Some(switch) = &view.agent_switch {
             return self.render_agent_switch(switch, palette, cx);
         }
@@ -2820,6 +2809,15 @@ impl Workspace {
         }
     }
 
+    pub(super) fn dock_column(&self) -> Div {
+        div()
+            .w_full()
+            .max_w(px(self.composer_width()))
+            .mx_auto()
+            .px(px(24.))
+            .pb(px(28.))
+    }
+
     /// What the dock holds: a secret request, the question or approval the agent waits on, or the composer.
     fn render_code_dock_card(&self, view: &CodeView, palette: Palette, cx: &mut Context<Self>) -> AnyElement {
         if let Some(session) = self.code_session()
@@ -2831,7 +2829,7 @@ impl Workspace {
         if let Some(session) = self.code_session()
             && let Some(request) = session.action_requests.first()
         {
-            return super::action_card::render_action_card(
+            return super::action_card::render_app_action_card(
                 &view.action_card,
                 request,
                 session.action_requests.len(),
@@ -2850,11 +2848,10 @@ impl Workspace {
             Some(Block::Approval { tool, input, .. }) if tool == PLAN_TOOL => {
                 self.render_plan(view, input, palette, cx)
             }
-            _ => v_flex()
-                .w_full()
-                .gap(px(8.))
-                .child(self.render_code_composer(view, palette, cx))
-                .into_any_element(),
+            _ => super::acp_review::dock_card(self, cx).map_or_else(
+                || self.render_code_composer(view, palette, cx).into_any_element(),
+                |card| card.into_any_element(),
+            ),
         }
     }
 }
