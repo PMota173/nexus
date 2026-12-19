@@ -33,7 +33,7 @@ Add `--story NAME`, more than once if you like, to draw only some stories.
 The shots show the hover, pressed and focused states side by side.
 For each of these cells, the runner points the mouse or the keyboard at it, draws, and pastes that cell into the sheet.
 Animations run on GPUI's test clock, which the runner moves 3 s forward, so a shot shows each motion's end.
-`motion::presence`, `SpinningMark` and `Arrival` read the real clock, so their shots can differ by a frame.
+`SpinningMark` and `Arrival` read the real clock, so their shots can differ by a frame.
 
 `--diff BEFORE AFTER` compares the PNGs with the same names.
 It prints each changed or new file, and writes the changed pixels in red over a faded copy to `AFTER/diff/` (or `--out DIR`).
@@ -65,6 +65,8 @@ What a `Sheet` gives you:
 - `s.id(name)`: an element id that changes on Replay, so one-shot animations play again.
 - `s.replay()`: how many times Replay was pressed. A toggle story shows one side on even counts.
 - `s.keep(key, || ..)`: an entity or input state kept from frame to frame. Do not call `cx.new` straight in a story.
+
+A shot shows each motion's end. To show the motion itself in a shot, sample it with no clock and draw it as bars, as `src/stories/springs.rs` does.
 
 `cargo test -p nexus-desktop-gallery` draws every story in both themes. It fails when a story panics or draws nothing.
 

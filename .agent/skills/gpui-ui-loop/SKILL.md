@@ -57,7 +57,7 @@ Run `cargo test -p nexus-desktop-gallery` after you add one.
 ## Animation in shots
 
 Shots draw each story after its one-shot motion has ended. They move GPUI's test clock 3 s forward.
-`motion::presence`, `SpinningMark` and `Arrival` read the real clock, so their shots can differ by a frame.
+`SpinningMark` and `Arrival` read the real clock, so their shots can differ by a frame.
 In the window, Replay plays a story's motion again, and flips a toggle (open or closed) to its other side.
 Animate only with `motion::` helpers and constants. Do not invent a duration or an easing.
 

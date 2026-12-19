@@ -3,8 +3,10 @@
 
 mod cards;
 mod controls;
+mod kit;
 mod menus;
 mod motion;
+mod springs;
 mod text;
 
 use gpui_kit::{Context, Window};
@@ -26,6 +28,10 @@ const fn story(name: &'static str, show: fn(&mut Sheet, &mut Window, &mut Contex
 pub static STORIES: &[Story] = &[
     story("buttons", controls::buttons),
     story("small-buttons", controls::small_buttons),
+    story("kit-buttons", kit::buttons),
+    story("kit-icon-buttons", kit::icon_buttons),
+    story("kit-rows", kit::rows),
+    story("kit-dialog", kit::dialog),
     story("badge-and-glyphs", controls::badge_and_glyphs),
     story("menu", menus::menu),
     story("tooltip", menus::tooltip),
@@ -39,6 +45,11 @@ pub static STORIES: &[Story] = &[
     story("motion-reveal", motion::reveal),
     story("motion-tween", motion::tween),
     story("motion-loops", motion::loops),
+    story("motion-hover", springs::hover),
+    story("motion-menu-interrupt", springs::menu_interrupt),
+    story("motion-fit", springs::fit),
+    story("motion-glide", springs::glide),
+    story("motion-reduced", springs::reduced),
 ];
 
 /// The index of the story named `name`.
