@@ -437,6 +437,7 @@ fn outside_access(
             Arc::new(move || host.upgrade().and_then(|host| host.client()))
         },
         changed,
+        on_service: false,
     });
     // `AllowLocalCache` off: nothing on disk, so the grants last until the runner goes.
     let grants = loops.local_cache.then(|| data.join("outside-access.json"));
