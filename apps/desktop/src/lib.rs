@@ -1,7 +1,8 @@
 //! Nexus Desktop on GPUI: the app drawn natively by GPUI over `nexus-client`. README.md says what it covers.
+//!
+//! The app is a library that `main.rs` runs (`run`), so `dx serve --hotpatch` can patch it: a patch is a shared
+//! library, and a binary crate's thread-locals cannot go into one (Dioxus Subsecond).
 
-// A shipped Windows build opens no console window beside the app's own.
-#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 // A writing open of the Code sessions' store waits for a running session's write lock (clippy.toml).
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 // Tests write the store as a running session does.
@@ -205,7 +206,8 @@ fn terminal_bindings(bottom_panel: bool) -> [KeyBinding; 2] {
     }
 }
 
-fn main() {
+/// Runs the app, or the helper process this launch asks for. `main.rs` calls it and nothing else.
+pub fn run() {
     // `npm run measure`'s first mark, the process start (`measure.rs`).
     measure::start();
     // Log lines on stderr at `NEXUS_LOG`'s level (`services/logging.rs`), in every process this binary runs.
@@ -669,18 +671,6 @@ mod tests {
             })
             .detach();
         });
-    }
-
-    /// The launcher entry names the window's app_id, so the taskbar and KWin's title bar find its icon.
-    #[test]
-    fn the_launcher_entry_names_the_app_id() {
-        let entry = include_str!("../packaging/linux/nexus-desktop-gpui.desktop");
-        assert!(
-            entry
-                .lines()
-                .any(|line| line == format!("StartupWMClass={}", app_id::DEFAULT))
-        );
-        assert_eq!(env!("CARGO_BIN_NAME"), app_id::DEFAULT);
     }
 }
 
