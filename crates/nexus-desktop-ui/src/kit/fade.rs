@@ -1,11 +1,14 @@
-//! The kit's one link to `motion` for hover: a fill that fades in and out under the control's content, so a pointer
-//! that crosses a list does not flash each row. When `motion` gives `.hover()` styles a fade of their own, change
-//! this function and every kit control follows.
+//! The kit's one link to `motion` for hover and press: a control's `.hover()` and `.active()` styles fade
+//! (`motion::HoverFade`) instead of switching, so a pointer that crosses a list does not flash each row, and a press
+//! dips rather than blinks. Change this function and every kit control follows.
 
-use gpui_kit::{ElementId, Hsla, IntoElement};
+use gpui_kit::{Div, Stateful};
 
-/// The fill under a hovered control, `color` with corners of `radius`. Put it first in a `.relative()` control, so
-/// it paints under the label.
-pub(super) fn hover_fill(id: impl Into<ElementId>, color: Hsla, radius: f32) -> impl IntoElement {
-    crate::motion::hover_fill(id, color, radius)
+use crate::motion::HoverFade as _;
+
+/// `control`'s hover, press and focus styles fade in quickly and out a little slower. Declare the styles on the
+/// control as usual (`.hover(|style| style.bg(..))`); this only times them. The fill fades on the control itself, so
+/// a fill over a fill (Secondary's) fades too.
+pub(super) fn fades(control: Stateful<Div>) -> Stateful<Div> {
+    control.hover_fade()
 }

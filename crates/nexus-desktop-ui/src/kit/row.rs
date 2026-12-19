@@ -61,15 +61,17 @@ impl Row {
         if self.disabled {
             return row.opacity(DISABLED);
         }
-        row.when(self.tab_stop, |row| focusable(row, palette, true))
+        let selected = self.selected;
+        let row = row
+            .when(self.tab_stop, |row| focusable(row, palette, true))
             .cursor_pointer()
-            // The fill fades under the pointer; a selected row is filled already.
-            .when(!self.selected, |row| {
-                row.child(fade::hover_fill("hover", palette.hover, radius::CONTROL))
-            })
             // Hover is set on every row, selected or not: left off a selected row, it kept the last hover's bright
-            // text once the row lost its selection.
-            .hover(move |style| style.text_color(palette.foreground))
-            .active(|style| style.opacity(PRESSED))
+            // text once the row lost its selection. A selected row is filled already, so it gets no hover fill.
+            .hover(move |style| {
+                let style = style.text_color(palette.foreground);
+                if selected { style } else { style.bg(palette.hover) }
+            })
+            .active(|style| style.opacity(PRESSED));
+        fade::fades(row)
     }
 }

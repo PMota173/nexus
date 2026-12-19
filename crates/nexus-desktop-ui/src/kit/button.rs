@@ -93,14 +93,11 @@ impl Button {
                 .cursor_pointer()
                 .active(|style| style.opacity(PRESSED))
                 .when_some(self.on_click, |button, handler| button.on_click(handler));
-            match self.variant {
+            fade::fades(match self.variant {
                 Variant::Primary => base.hover(|style| style.opacity(0.9)),
-                // A fill over a fill cannot fade to the hover tone, so it changes at once.
                 Variant::Secondary => base.hover(move |style| style.bg(palette.thumb)),
-                Variant::Ghost => base
-                    .relative()
-                    .child(fade::hover_fill("hover", palette.hover, radius::CONTROL)),
-            }
+                Variant::Ghost => base.hover(move |style| style.bg(palette.hover)),
+            })
         };
         // The label shrinks and ends in an ellipsis when the button is squeezed. Clipped on the button itself, a
         // centred label would lose its start as well as its end.
@@ -215,11 +212,13 @@ impl IconButton {
             square.opacity(DISABLED)
         } else {
             // No fill of its own, so the ring goes inside (see `Button::render`).
-            focusable(square, palette, true)
-                .cursor_pointer()
-                .active(|style| style.opacity(PRESSED))
-                .when_some(self.on_click, |button, handler| button.on_click(handler))
-                .child(fade::hover_fill("hover", palette.hover, radius::CONTROL))
+            fade::fades(
+                focusable(square, palette, true)
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(palette.hover))
+                    .active(|style| style.opacity(PRESSED))
+                    .when_some(self.on_click, |button, handler| button.on_click(handler)),
+            )
         };
         square.child(
             Icon::new(self.icon)
