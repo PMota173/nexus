@@ -60,8 +60,8 @@ use serde_json::{Map, Value, json};
 
 mod acp_proposals;
 pub use acp_proposals::{
-    AcpProposalOrigin, AcpProposalReview, AcpProposalSave, AcpProposalSaveError, AcpProposalSavePreview,
-    AcpProposalSurface,
+    AcpProposalDecline, AcpProposalOrigin, AcpProposalReview, AcpProposalSave, AcpProposalSaveError,
+    AcpProposalSavePreview, AcpProposalSurface,
 };
 
 use crate::app_socket::AppSocket;
@@ -3395,6 +3395,19 @@ impl nexus_remote::machine::Sink for ServiceSink {
                 self.host.emit_from(emit, source);
             }
             None => self.notify_changed(),
+        }
+    }
+
+    fn retire_draft(&self, thread: &str, target: nexus_workbench::draft_boundary::DraftTarget<'_>) {
+        let source = {
+            let shown = self.status.lock().unwrap_or_else(|error| error.into_inner());
+            if !matches!(*shown, nexus_remote::machine::Status::Connected { .. }) {
+                return;
+            }
+            LocalDraftSource::Service(self.host.service_draft_generation())
+        };
+        if self.host.retire_draft_from(source, thread, target) {
+            self.host.stream_changed();
         }
     }
 
