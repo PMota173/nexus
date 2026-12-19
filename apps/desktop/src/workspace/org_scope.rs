@@ -43,7 +43,7 @@ impl NewBotOpen {
             admin: false,
             projects: Vec::new(),
             timezone: "UTC".into(),
-            models: Vec::new(),
+            catalog: std::rc::Rc::new(|_, _| Vec::new()),
             first_name: None,
         };
         Self {
@@ -322,9 +322,11 @@ impl Workspace {
         self.reset_chat(cx);
         let page = cx.new(|cx| crate::pages::bots::BotPage::new(bots, id.to_string(), org_name, cx));
         let links = super::bot_pay::links(cx.entity().downgrade());
+        let composer = super::bot_pay::composer_links(cx.entity().downgrade());
         let projects = self.bot_projects(cx);
         page.update(cx, |page, cx| {
             page.set_pay_links(links, cx);
+            page.set_composer_links(composer, cx);
             page.set_projects(projects, cx);
         });
         self.set_view(View::Bot(page), cx);
@@ -350,7 +352,7 @@ impl Workspace {
             admin,
             projects: self.bot_projects(cx),
             timezone: crate::pages::bot_new::local_timezone(),
-            models: self.models.clone(),
+            catalog: super::bot_pay::catalog(cx.entity().downgrade()),
             first_name,
         };
         let entity = cx.new(|cx| crate::pages::bot_new::NewBotForm::new(bots, setup, window, cx));
@@ -431,11 +433,11 @@ impl Workspace {
     /// `org` chose, and an agent it chose none for is asked for on New session. A personal organization never takes
     /// over a work login.
     pub(super) fn enter_org_accounts(&mut self, org: &str, cx: &mut Context<Self>) {
-        // Tests never write the settings file, and `off_thread` is an OS thread the test scheduler cannot follow.
+        // Tests never write the organization account choices.
         if cfg!(test) {
             return;
         }
-        let entering = crate::pages::subscriptions::enter_org(org.to_string());
+        let entering = crate::pages::subscriptions::enter_org(org.to_string(), cx.background_executor());
         cx.spawn(async move |this, cx| {
             let saved = entering.await;
             let _ = this.update(cx, |this, cx| {

@@ -1,5 +1,5 @@
-//! A bot's page (canvas 01 "Sidebar and identity", 03 "A bot's chat", 04 "Overview"): its title row and its two tabs,
-//! Chat and Overview. The sidebar's bot rows open it (`workspace/sidebar.rs`); Nexus itself keeps the Assistant's page.
+//! A bot's page (canvas 01 "Sidebar and identity", 03 "A bot's chat", 04 "Overview", and the "Bot History tab"
+//! design): its title row and its three tabs, Chat, Overview and History. The sidebar's bot rows open it (`workspace/sidebar.rs`); Nexus itself keeps the Assistant's page.
 //! It reads the window's [`Bots`] model and asks nothing of Gateway beyond what the model reads.
 
 use gpui_kit::assets::IconName as Lucide;
@@ -15,6 +15,8 @@ use nexus_desktop_ui::floating_dock::{DockHeight, floating_dock};
 use nexus_desktop_ui::frost::top_fade;
 use nexus_desktop_ui::glass::jump_circle;
 
+#[path = "bots_history.rs"]
+mod history;
 #[path = "bots_overview.rs"]
 mod overview;
 
@@ -25,26 +27,33 @@ mod closed_line;
 mod composer;
 #[cfg(test)]
 mod fixture;
+pub(crate) mod model_panel;
+pub(crate) mod model_words;
 mod pay_strip;
 mod plan_claim;
 mod queue;
 mod run_blocks;
+mod stash;
+mod strip;
 mod transcript;
 mod who_pays;
 use composer::BotComposer;
+pub use composer::{BotMic, Catalog, ComposerLinks};
 pub use pay_strip::{OpenPage, PayLinks};
+pub use stash::{StashLinks, StashedText};
 use transcript::BotChat;
 pub use who_pays::{BudgetWords, PayFacts, PlanWords};
 
 /// The title row's height, as the other pages' heads.
 const HEAD: f32 = 44.;
 
-/// The page's two tabs.
+/// The page's three tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
     Chat,
     Overview,
+    History,
 }
 
 /// One bot's page.
@@ -63,10 +72,18 @@ pub struct BotPage {
     /// The waiting message under the pointer, which shows whole.
     queue_hovered: Option<String>,
     plan_asks: plan_claim::Asks,
-    /// Who pays: the strip under the message box (`pay_strip.rs`).
+    /// The usage gauge in the strip and who pays (`pay_strip.rs`).
     pay: pay_strip::PayState,
+    /// The model chip's panel (`model_panel.rs`).
+    models: model_panel::ModelPanel,
+    /// The stash's menu is open (`stash.rs`).
+    stash_open: bool,
+    /// The window's dictation, for the message box (`composer.rs`).
+    composer_links: Option<composer::ComposerLinks>,
     /// Overview's When it runs, made on its first draw (`bots_overview.rs`).
     schedules: Option<Entity<overview::BotSchedules>>,
+    /// History's runs (`bots_history.rs`), while that tab shows: its going stops page 1's reads.
+    history: Option<Entity<history::BotHistory>>,
     /// The organization's projects, as the window read them: a GitHub trigger lists the repositories of those the bot
     /// works in.
     projects: Vec<crate::bot_new::ProjectChoice>,
@@ -109,7 +126,11 @@ impl BotPage {
             queue_hovered: None,
             plan_asks: plan_claim::Asks::default(),
             pay: pay_strip::PayState::default(),
+            models: model_panel::ModelPanel::default(),
+            stash_open: false,
+            composer_links: None,
             schedules: None,
+            history: None,
             projects: Vec::new(),
             _watch: watch,
         }
@@ -134,10 +155,16 @@ impl BotPage {
     }
 
     pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.tab != tab {
-            self.tab = tab;
-            cx.notify();
+        if self.tab == tab {
+            return;
         }
+        self.tab = tab;
+        self.history = (tab == Tab::History).then(|| {
+            let (bots, id) = (self.bots.clone(), self.id.clone());
+            let open = self.pay.links.as_ref().map(|links| links.open_session.clone());
+            cx.new(|cx| history::BotHistory::new(bots, id, open, cx))
+        });
+        cx.notify();
     }
 
     fn render_head(
@@ -198,7 +225,8 @@ impl BotPage {
                 ui::tabs(palette)
                     .ml(px(10.))
                     .child(tab("bot-tab-chat", "Chat", Tab::Chat, cx))
-                    .child(tab("bot-tab-overview", "Overview", Tab::Overview, cx)),
+                    .child(tab("bot-tab-overview", "Overview", Tab::Overview, cx))
+                    .child(tab("bot-tab-history", "History", Tab::History, cx)),
             )
             .child(div().flex_1())
             .child(toggle)
@@ -316,7 +344,7 @@ impl BotPage {
             .pb(px(28.))
             .child(self.render_queue(palette, cx))
             .child(self.render_composer(palette, window, cx))
-            .children(self.render_pay_strip(bot, palette, cx));
+            .child(self.render_strip(bot, palette, window, cx));
         let dock = floating_dock(dock, self.dock_height.clone(), palette, cx, |_, cx| cx.notify());
         v_flex()
             .relative()
@@ -353,6 +381,10 @@ impl Render for BotPage {
         let body = match self.tab {
             Tab::Chat => self.render_chat(&bot, window, cx).into_any_element(),
             Tab::Overview => self.render_overview(&bot, window, cx),
+            Tab::History => match &self.history {
+                Some(history) => history.clone().into_any_element(),
+                None => div().into_any_element(),
+            },
         };
         v_flex()
             .id("bot-page")

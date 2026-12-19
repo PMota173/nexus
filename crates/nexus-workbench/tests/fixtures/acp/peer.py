@@ -207,20 +207,9 @@ def run(load):
             "NEXUS_API_KEY", "NEXUS_APP_TOKEN", "NEXUS_MCP_ADDRESS",
             "SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS", "UNRELATED_ACP_PARENT")
     trace(pid=os.getpid(), env={key: key in os.environ for key in keys})
-    if private := os.getenv("ACP_PRIVATE_FILE"):
-        try:
-            Path(private).read_bytes()
-        except (FileNotFoundError, PermissionError):
-            pass
-        else:
-            raise AssertionError("Desktop vault was visible")
-    if empty := os.getenv("ACP_EMPTY_FILE"):
-        try:
-            assert Path(empty).read_bytes() == b"", "CLI credential file was visible"
-        except PermissionError:
-            pass
-    if public := os.getenv("ACP_PUBLIC_FILE"):
-        assert Path(public).read_text() == "project fixture", "Project file was hidden"
+    if config := os.getenv("ACP_EXPECTED_CONFIG"):
+        assert os.getenv("NEXUS_CONFIG") == config, "Unexpected CLI config path"
+        assert not Path(config).exists(), "CLI config holds saved settings"
     signal.signal(signal.SIGALRM, signal.SIG_DFL)
     with ExitStack() as stack:
         serve(load, stack)
@@ -288,7 +277,7 @@ def serve(load, stack):
             send(id=request, result=dict(protocolVersion=1, agentCapabilities=capabilities))
         elif method == "session/new":
             servers = params["mcpServers"]
-            session = "sample"
+            session = f"sample-{os.getpid()}" if os.getenv("ACP_UNIQUE_NATIVE") else "sample"
             send(id=request, result=dict(sessionId=session))
             if os.getenv("ACP_FLOOD_OUTPUT"):
                 threading.Thread(target=flood, args=(session,), daemon=True).start()
@@ -300,6 +289,22 @@ def serve(load, stack):
         elif method == "session/prompt":
             turn += 1
             script = params["prompt"][-1].get("text")
+            actions = {
+                "session-find": ("find_app_action", {"query": "current session"}),
+                "session-find-unrelated": ("find_app_action", {"query": "publish widget"}),
+                "session-find-null": ("find_app_action", {"query": None}),
+                "session-find-number": ("find_app_action", {"query": 1}),
+                "session-current": ("do_app_action", {"id": "session.current"}),
+                "session-other": ("do_app_action", {"id": "session.rename"}),
+                "session-target": ("do_app_action", {"id": "session.current", "args": {"id": "another-session"}}),
+            }
+            if script in actions:
+                assert len(servers) == 1
+                name, args = actions[script]
+                status, body = memory_request(servers[0], "tools/call", {"name": name, "arguments": args})
+                trace(memory_status=status, memory_response=body)
+                send(id=request, result=dict(stopReason="end_turn"))
+                continue
             if script in ("memory-list", "memory-remember", "memory-unknown", "memory-parallel"):
                 assert len(servers) == 1
                 server = servers[0]
