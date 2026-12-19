@@ -65,17 +65,24 @@ pub fn data_dir() -> Option<PathBuf> {
     })
 }
 
-/// The folder name this build's own files have kept. On Linux the install command and the updater use the same
-/// folder for the app itself (`own_data_move.rs`).
+/// The folder name this build's own files had before Linux moved them out of the install folder.
 const LEGACY_OWN_NAME: &str = "nexus-desktop-gpui";
+
+/// On Linux the install command and the updater use `<data>/nexus-desktop-gpui`, so the app's own files live in
+/// another folder: an update replaces the install folder and would delete them.
+const OWN_NAME: &str = if cfg!(target_os = "linux") {
+    "nexus-desktop-gpui-data"
+} else {
+    LEGACY_OWN_NAME
+};
 
 /// This build's own data folder, apart from the shared one: its crash file (`crash.rs`), so neither app takes the
 /// other's crash.
 pub fn own_data_dir() -> Option<PathBuf> {
-    data_dir().and_then(|dir| dir.parent().map(|base| base.join(LEGACY_OWN_NAME)))
+    data_dir().and_then(|dir| dir.parent().map(|base| base.join(OWN_NAME)))
 }
 
-/// Where the app's own files were before [`own_data_move`](crate::own_data_move) moves them.
+/// Where [`own_data_dir`] was before the move (`own_data_move.rs`). On macOS and Windows it is still the folder.
 pub fn legacy_own_data_dir() -> Option<PathBuf> {
     data_dir().and_then(|dir| dir.parent().map(|base| base.join(LEGACY_OWN_NAME)))
 }
