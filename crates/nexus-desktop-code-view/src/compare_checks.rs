@@ -60,6 +60,7 @@ mod tests {
             tested_commit: None,
             head: None,
             reason: None,
+            recommended: None,
         }
     }
 

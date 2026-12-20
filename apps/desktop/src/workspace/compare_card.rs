@@ -24,9 +24,11 @@ use super::{View, Workspace};
 use crate::code::{Block, Mark, ToolCall};
 use crate::pages::ui;
 use crate::palette::Palette;
+use crate::ui::tooltip::Tip as _;
 use nexus_workbench::verify::Reason;
+use nexus_workbench::verify_judge::JudgePick;
 pub(super) use rules::CompareSlot;
-use rules::{Attempt, AttemptAction, AttemptState, FanOut, fan_out_of, prompt_of, slot};
+use rules::{Attempt, AttemptAction, AttemptState, FanOut, Tone, fan_out_of, prompt_of, slot};
 
 /// The canon mark for an attempt's state. A discarded attempt reads as stopped; its word says which.
 fn mark_of(state: AttemptState) -> Mark {
@@ -36,6 +38,19 @@ fn mark_of(state: AttemptState) -> Mark {
         AttemptState::Done => Mark::Done,
         AttemptState::Failed => Mark::Failed,
         AttemptState::Stopped | AttemptState::Discarded => Mark::Stopped,
+    }
+}
+
+/// The palette token for a word's tone. The tones are `rules.rs`'s; `waiting()` and `working()` are the text-safe
+/// tones of the status hues, since the status marks themselves are too light to read as text on a light surface.
+fn tone_color(tone: Tone, palette: Palette) -> Hsla {
+    match tone {
+        Tone::Passed => palette.live,
+        Tone::Failed => palette.destructive,
+        Tone::Stale => palette.waiting(),
+        Tone::Checking => palette.working(),
+        Tone::Quiet => palette.text_2(),
+        Tone::Faint => palette.text_3(),
     }
 }
 
@@ -133,12 +148,12 @@ pub(super) fn render_compare_card(fan_out: &FanOut, palette: Palette, cx: &mut C
             check_command.filter(|_| idle && !checkable.is_empty()),
             |line, script| {
                 line.child(
-                    ui::ghost_button(("compare-check-all", fan_out.group_key()), "Check all", palette).on_click(
-                        cx.listener(move |this, _, _, cx| {
+                    ui::button(("compare-check-all", fan_out.group_key()), "Check all", palette).on_click(cx.listener(
+                        move |this, _, _, cx| {
                             cx.stop_propagation();
                             checks::check_attempts(this, checkable.clone(), script.clone(), cx);
-                        }),
-                    ),
+                        },
+                    )),
                 )
             },
         )
@@ -181,6 +196,7 @@ fn attempt_row(
     cx: &mut Context<Workspace>,
 ) -> AnyElement {
     let key = group.wrapping_mul(31).wrapping_add(ix as u64);
+    let (word, tone) = attempt.head_word(now);
     let head = h_flex()
         .w_full()
         .gap(px(8.))
@@ -199,13 +215,9 @@ fn attempt_row(
                 .text_color(palette.text_2())
                 .child(crate::code::model_label(model))
         }))
+        .children(attempt.judge_pick().map(|pick| recommended_badge(key, pick, palette)))
         .child(div().flex_1())
-        .child(
-            div()
-                .flex_none()
-                .text_color(palette.text_3())
-                .child(attempt.state_word(now)),
-        );
+        .child(div().flex_none().text_color(tone_color(tone, palette)).child(word));
     let line = |text: String, mono: bool| {
         div()
             .w_full()
@@ -264,6 +276,14 @@ fn attempt_row(
                 .asking
                 .map(|reason| keep_question_row(&attempt.id, key, reason, palette, cx)),
         )
+        .into_any_element()
+}
+
+/// The judge's pick on its attempt: a monochrome badge beside the model, with the judge's reason in its tooltip.
+fn recommended_badge(key: u64, pick: &JudgePick, palette: Palette) -> AnyElement {
+    ui::badge(format!("Recommended by {}", pick.judge), palette)
+        .id(ElementId::NamedInteger("compare-recommended".into(), key))
+        .tip_status(format!("Recommended by {}: {}", pick.judge, pick.reason))
         .into_any_element()
 }
 

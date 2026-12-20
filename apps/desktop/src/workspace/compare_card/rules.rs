@@ -14,6 +14,7 @@ use nexus_workbench::event::{SessionAgent, ThreadStatus, ThreadSummary};
 use nexus_workbench::linked::results::ResultStatus;
 use nexus_workbench::session_results::ReadResult;
 use nexus_workbench::verify::Reason;
+use nexus_workbench::verify_judge::JudgePick;
 use nexus_workbench::verify_view::{AttemptCheck, CheckWord};
 
 /// Where an attempt is.
@@ -58,6 +59,9 @@ pub struct Attempt {
     /// What Nexus found when it ran the project's check on it, once verified fan-out is on ([`FanOut::with_checks`]).
     /// None: it is off, and the row shows the agent's own Tests line.
     pub check: Option<CheckWord>,
+    /// The judge's pick, when this is the attempt it recommended and every attempt is still at the commit it read
+    /// ([`FanOut::with_checks`]).
+    pub recommended: Option<JudgePick>,
     /// "Keep this one" asked first, and why: the row shows the question in place of its buttons.
     pub asking: Option<Reason>,
     pub created_at: i64,
@@ -167,6 +171,7 @@ pub fn fan_out_of(
                 summary: result.and_then(|result| first_line(&result.text)),
                 tests: result.and_then(|result| result.tests.clone()),
                 check: None,
+                recommended: None,
                 asking: None,
                 created_at: session.created_at,
             }
@@ -252,11 +257,9 @@ impl FanOut {
     /// reads as [`CheckWord::NeverChecked`]. Call it only while verified fan-out is on: it replaces the Tests line.
     pub fn with_checks(mut self, checks: &HashMap<String, AttemptCheck>) -> FanOut {
         for attempt in &mut self.attempts {
-            attempt.check = Some(
-                checks
-                    .get(&attempt.id)
-                    .map_or(CheckWord::NeverChecked, |check| check.word),
-            );
+            let read = checks.get(&attempt.id);
+            attempt.check = Some(read.map_or(CheckWord::NeverChecked, |check| check.word));
+            attempt.recommended = read.and_then(|check| check.recommended.clone());
         }
         self
     }
@@ -336,8 +339,23 @@ impl Attempt {
         }
     }
 
+    /// The right side of the row's head: its state word, and once it is done Nexus's verdict on its check (the head's
+    /// space is free then). The tone says how the view colors the word.
+    pub fn head_word(&self, now_ms: i64) -> (String, Tone) {
+        match (self.state, self.check) {
+            (AttemptState::Done, Some(word)) => (check_label(word).to_string(), check_tone(word)),
+            _ => (self.state_word(now_ms), Tone::Faint),
+        }
+    }
+
+    /// The judge's pick, shown on a finished attempt only: a discarded or stopped one is not offered any more.
+    pub fn judge_pick(&self) -> Option<&JudgePick> {
+        self.recommended.as_ref().filter(|_| self.state == AttemptState::Done)
+    }
+
     /// Its numbers: "+14 −3 · 1 file · Tests: 50/50 ×20 runs" once finished, "+31 −22 so far" while it works. None
-    /// when there is nothing to say.
+    /// when there is nothing to say. With verified fan-out on, Nexus's verdict is in the head ([`Attempt::head_word`]),
+    /// not here.
     pub fn stat_line(&self) -> Option<String> {
         let stat = self.stat.map(|stat| {
             let lines = format!("+{} −{}", stat.added, stat.removed);
@@ -352,9 +370,7 @@ impl Attempt {
         });
         // With verified fan-out on, Nexus's own verdict takes the place of the agent's claim.
         let tests = match self.check {
-            // A discarded attempt was never going to be checked: "Not checked" would say it still may be.
-            Some(CheckWord::NeverChecked) if self.state == AttemptState::Discarded => None,
-            Some(word) => Some(check_label(word).to_string()),
+            Some(_) => None,
             None => self.tests.clone(),
         }
         .filter(|_| !matches!(self.state, AttemptState::Running | AttemptState::NeedsYou));
@@ -367,15 +383,34 @@ impl Attempt {
 
 /// The word for an attempt's check, as its row says it.
 pub fn check_label(word: CheckWord) -> &'static str {
+    word.label()
+}
+
+/// Which status color a word on the row takes. The view maps each tone to a `Palette` token. A hue carries status
+/// only: a pass is the presence green, a failure the text-safe red, and the rest stay in the monochrome text tones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Passed,
+    Failed,
+    /// The branch moved after the check.
+    Stale,
+    /// A check runs.
+    Checking,
+    /// Queued: `text_2`.
+    Quiet,
+    /// Nothing to report: `text_3`.
+    Faint,
+}
+
+/// The tone of an attempt's verdict.
+pub fn check_tone(word: CheckWord) -> Tone {
     match word {
-        CheckWord::NeverChecked => "Not checked",
-        CheckWord::Waiting => "Waiting",
-        CheckWord::Checking => "Checking",
-        CheckWord::Passed => "Passed",
-        CheckWord::Failed => "Failed",
-        CheckWord::CouldNotRun => "Could not run",
-        CheckWord::Stopped => "Stopped",
-        CheckWord::Stale => "Stale",
+        CheckWord::Passed => Tone::Passed,
+        CheckWord::Failed | CheckWord::CouldNotRun => Tone::Failed,
+        CheckWord::Stale => Tone::Stale,
+        CheckWord::Checking => Tone::Checking,
+        CheckWord::Waiting => Tone::Quiet,
+        CheckWord::NeverChecked | CheckWord::Stopped => Tone::Faint,
     }
 }
 

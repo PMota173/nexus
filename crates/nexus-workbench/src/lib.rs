@@ -208,6 +208,8 @@ mod turn_stop;
 pub mod update_restart;
 pub mod usage;
 pub mod verify;
+pub mod verify_judge;
+pub mod verify_judge_run;
 pub mod verify_run;
 pub mod verify_view;
 mod voice_call;
@@ -1622,6 +1624,8 @@ struct Inner {
     agy_auto: Mutex<HashMap<Option<String>, bool>>,
     /// The checks of each project's fan-out attempts ([`verify_run`]).
     checks: Mutex<verify_run::Checks>,
+    /// The judge's recommendation for each fan-out ([`verify_judge_run`]).
+    judgments: Mutex<verify_judge_run::Judgments>,
 }
 
 /// Protect session preparation, setup scripts, and messages before they register a live agent. Each one is a
@@ -2502,6 +2506,7 @@ impl Workbench {
                 first_action: Mutex::default(),
                 agy_auto: Mutex::default(),
                 checks: Mutex::default(),
+                judgments: Mutex::default(),
             }),
         };
         // A shared-terminal command that starts or ends changes what its session left running: show it again.
@@ -5429,7 +5434,7 @@ impl Workbench {
         {
             return Err("This session's worktree was removed, so it can't run any more.".into());
         }
-        if record.summary.parent_thread_id.is_some() && record.summary.worktree.is_none() {
+        if linked::needs_worktree(&record.summary) {
             return Err(linked::NO_WORKTREE.into());
         }
         // A message that would start an agent in a project no longer open fails before it is logged, so the log never
@@ -6466,8 +6471,8 @@ impl Workbench {
             self.settle(&thread_id).await?;
             record = self.record(&thread_id)?;
         }
-        // A linked session runs only in its own worktree, never in the project's folder.
-        if record.summary.parent_thread_id.is_some() && record.summary.worktree.is_none() {
+        // A linked session runs only in its own worktree, except a fan-out judge in Plan.
+        if linked::needs_worktree(&record.summary) {
             return Err(linked::NO_WORKTREE.into());
         }
         // Never above an ancestor's permission mode, whatever was stored when it last ran.

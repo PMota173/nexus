@@ -14,6 +14,7 @@ pub mod http;
 pub(crate) use http::{CREW_INSTRUCTIONS, REPORT_INSTRUCTIONS, TERMINAL_INSTRUCTIONS};
 pub mod bot_memory;
 pub mod bots;
+pub mod compare_sessions;
 mod inbox_tools;
 pub mod keep_awake;
 mod list_projects;
@@ -127,7 +128,7 @@ fn codex_asks(bots: bool) -> String {
     let bot_asks: &[&str] = if bots { &bots::ASKS } else { &[] };
     // It runs a project command: the person approves each call, while the flag lists it.
     let verify_asks: &[&str] = if crate::verify_run::enabled_by_env() {
-        &[verify_sessions::NAME]
+        &[verify_sessions::NAME, compare_sessions::NAME]
     } else {
         &[]
     };

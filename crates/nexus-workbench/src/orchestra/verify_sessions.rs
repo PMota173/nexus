@@ -176,7 +176,7 @@ fn commands(workbench: &Workbench, project: &str) -> Result<Value, OrchError> {
 }
 
 /// Only the session that started an attempt, in the organization Nexus is signed in to, may use these tools on it.
-fn started(workbench: &Workbench, parent: &str, id: &str) -> Result<(), OrchError> {
+pub(super) fn started(workbench: &Workbench, parent: &str, id: &str) -> Result<(), OrchError> {
     let record = workbench
         .record(id)
         .ok()
@@ -238,10 +238,15 @@ async fn view(workbench: &Workbench, id: &str) -> Result<Value, OrchError> {
         (false, Some(Outcome::Stopped)) => "stopped",
     };
     let tested = verdict.map(|verdict| &verdict.commit);
-    Ok(json!({
+    let mut view = json!({
         "state": state,
         "tested_commit": tested,
         "head": seen.head,
         "fresh": tested.zip(seen.head.as_ref()).map(|(tested, head)| tested == head),
-    }))
+    });
+    // The judge's pick, on the attempt it picked and only while every attempt is at the commit the judge read.
+    if let Some(pick) = workbench.fresh_picks(&[id.to_string()]).await.remove(id) {
+        view["recommended"] = json!({"reason": pick.reason, "judge": pick.judge});
+    }
+    Ok(view)
 }

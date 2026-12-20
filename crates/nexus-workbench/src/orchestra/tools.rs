@@ -456,6 +456,7 @@ pub(super) fn list_with_result_pages(on: SubsessionAgents) -> Vec<Value> {
     // Off by default: no session lists tools that can only refuse. Claude Code pre-allows the read tool only.
     if crate::verify_run::enabled_by_env() {
         tools.extend(super::verify_sessions::definitions());
+        tools.push(super::compare_sessions::definition());
     }
     tools
 }
@@ -465,6 +466,8 @@ pub(crate) enum Call {
     /// A `tools/call` result.
     Now(Value),
     Wait(Wait),
+    /// An answer that takes a while, such as the judge's (`compare_sessions`): the server streams it with keep-alives.
+    Later(std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send>>),
     Start(
         Box<StartChild>,
         Placement,
@@ -501,6 +504,17 @@ pub(crate) async fn call(
         return Some(Call::Now(
             super::verify_sessions::call(workbench, caller, arguments, enabled).await,
         ));
+    }
+    if name == super::compare_sessions::NAME {
+        let enabled = crate::verify_run::enabled_by_env();
+        return Some(
+            match super::compare_sessions::admit(workbench, caller, arguments, enabled) {
+                Ok((parent, ids)) => {
+                    Call::Later(Box::pin(super::compare_sessions::run(workbench.clone(), parent, ids)))
+                }
+                Err(refusal) => Call::Now(refusal),
+            },
+        );
     }
     if name == super::verify_sessions::STATUS {
         return Some(Call::Now(

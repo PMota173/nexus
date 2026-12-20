@@ -716,13 +716,23 @@ export type CheckWord = "neverChecked" | "waiting" | "checking" | "passed" | "fa
 /** Why "Keep this one" asks first (`verify.rs`). */
 export type KeepReason = "neverChecked" | "checking" | "stale" | "notPassed";
 
-/** One attempt's check (`wb_verify_state`). `reason` is null when the attempt has a fresh pass. */
+/** The judge's pick (`verify_judge.rs`): why it recommends the attempt, and which agent judged. */
+export interface JudgePick {
+  reason: string;
+  judge: string;
+}
+
+/**
+ * One attempt's check (`wb_verify_state`). `reason` is null when the attempt has a fresh pass. `recommended` is set
+ * only on the attempt the judge picked, while every attempt is at the commit the judge read; else it is absent.
+ */
 export interface AttemptCheck {
   threadId: string;
   word: CheckWord;
   testedCommit: string | null;
   head: string | null;
   reason: KeepReason | null;
+  recommended?: JudgePick;
 }
 
 /** A check that did not start (`wb_verify_check`). */

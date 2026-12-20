@@ -25,6 +25,22 @@ pub enum CheckWord {
     Stale,
 }
 
+impl CheckWord {
+    /// The word as the card and the judge's prompt say it.
+    pub fn label(self) -> &'static str {
+        match self {
+            CheckWord::NeverChecked => "Not checked",
+            CheckWord::Waiting => "Waiting",
+            CheckWord::Checking => "Checking",
+            CheckWord::Passed => "Passed",
+            CheckWord::Failed => "Failed",
+            CheckWord::CouldNotRun => "Could not run",
+            CheckWord::Stopped => "Stopped",
+            CheckWord::Stale => "Stale",
+        }
+    }
+}
+
 /// One attempt's check, as `wb_verify_state` answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +53,9 @@ pub struct AttemptCheck {
     pub head: Option<String>,
     /// Why "Keep this one" asks first. None: the attempt has a fresh pass.
     pub reason: Option<Reason>,
+    /// The judge's recommendation, on the attempt it picked, while every attempt is still at the commit the judge read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<crate::verify_judge::JudgePick>,
 }
 
 /// The word for an attempt. `running`: its check runs now. `pending`: a check of it waits or runs. `verdict`: how the
@@ -70,6 +89,8 @@ impl Workbench {
     /// The checks of attempts `threads`, in the order given. An attempt that cannot be read is left out.
     pub async fn verify_state(&self, threads: &[String]) -> Vec<AttemptCheck> {
         let mut found = Vec::with_capacity(threads.len());
+        // The judge's pick of each fan-out, while its attempts are still at the commits the judge read.
+        let picks = self.fresh_picks(threads).await;
         for thread in threads {
             let view = match self.check_view(thread).await {
                 Ok(view) => view,
@@ -89,6 +110,7 @@ impl Workbench {
                 tested_commit: verdict.map(|(_, commit)| commit.to_string()),
                 head: view.head.clone(),
                 reason: view.reason,
+                recommended: picks.get(thread).cloned(),
             });
         }
         found

@@ -23,7 +23,7 @@ pub fn enabled_by_env() -> bool {
 
 /// The fan-out an attempt belongs to. The compare card groups a fan-out by the turn that started it, and a parent can
 /// start more than one. None: the session is not a subsession.
-fn fan_out_group(summary: &ThreadSummary) -> Option<String> {
+pub(crate) fn fan_out_group(summary: &ThreadSummary) -> Option<String> {
     let parent = summary.parent_thread_id.clone()?;
     Some(summary.group_id.clone().unwrap_or(parent))
 }
@@ -233,7 +233,7 @@ impl Workbench {
         self.inner.checks.lock().unwrap_or_else(|p| p.into_inner()).limit = Some(limit);
     }
 
-    fn attempt_head(&self, thread: &str) -> Result<String> {
+    pub(crate) fn attempt_head(&self, thread: &str) -> Result<String> {
         crate::git::head_commit(&self.folder(thread)?).ok_or_else(|| "The attempt has no commit yet.".to_string())
     }
 
