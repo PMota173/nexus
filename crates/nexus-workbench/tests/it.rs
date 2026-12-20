@@ -92,6 +92,7 @@ mod terminal_watch_silence;
 mod verify;
 mod verify_run;
 mod verify_sessions;
+mod verify_view;
 #[cfg(unix)]
 mod worktree_cleanup;
 

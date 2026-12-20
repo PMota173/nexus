@@ -209,6 +209,7 @@ pub mod update_restart;
 pub mod usage;
 pub mod verify;
 pub mod verify_run;
+pub mod verify_view;
 mod voice_call;
 pub mod wake;
 pub mod work_folds;

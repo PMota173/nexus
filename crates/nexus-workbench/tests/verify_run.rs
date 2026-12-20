@@ -21,6 +21,7 @@ fn script(id: &str, command: &str) -> ProjectScript {
         name: id.into(),
         command: command.into(),
         shortcut: None,
+        is_check: false,
     }
 }
 

@@ -91,7 +91,8 @@ pub struct Waiting {
 }
 
 /// Why Keep asks before it merges.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Reason {
     NeverChecked,
     /// A check waits or runs for this attempt.

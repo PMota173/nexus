@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use crate::event::ThreadSummary;
 use crate::verify::{Attempt, CHECK_LIMIT, CheckId, Effect, Event, Machine, Outcome, Reason};
 use crate::{Result, Workbench, now_ms};
 
@@ -18,6 +19,13 @@ pub(crate) const REFUSED: &str = "Verified fan-out is off. Set NEXUS_VERIFY_FAN_
 pub fn enabled_by_env() -> bool {
     std::env::var("NEXUS_VERIFY_FAN_OUT")
         .is_ok_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "on" | "1" | "true"))
+}
+
+/// The fan-out an attempt belongs to. The compare card groups a fan-out by the turn that started it, and a parent can
+/// start more than one. None: the session is not a subsession.
+fn fan_out_group(summary: &ThreadSummary) -> Option<String> {
+    let parent = summary.parent_thread_id.clone()?;
+    Some(summary.group_id.clone().unwrap_or(parent))
 }
 
 /// One project's machine, and what the runner needs to carry out its effects.
@@ -34,6 +42,10 @@ pub(crate) struct CheckView {
     pub attempt: Option<Attempt>,
     /// A check of the attempt waits or runs.
     pub pending: bool,
+    /// The attempt's check runs now. `pending` without `running`: it waits for its turn.
+    pub running: bool,
+    /// Why "Keep this one" asks first. None: the attempt has a fresh pass. An attempt no check has seen asks too.
+    pub reason: Option<Reason>,
     pub head: Option<String>,
 }
 
@@ -57,11 +69,7 @@ impl Workbench {
     /// this one, so it is `pub`.
     pub async fn run_check(&self, thread: &str, script_id: &str) -> Result<()> {
         let summary = self.record(thread)?.summary;
-        let parent = summary
-            .parent_thread_id
-            .ok_or("Only an attempt of a fan-out has checks.")?;
-        // The compare card groups a fan-out by the turn that started it. A parent can start more than one.
-        let group = summary.group_id.unwrap_or(parent);
+        let group = fan_out_group(&summary).ok_or("Only an attempt of a fan-out has checks.")?;
         let command = self
             .project_scripts(&summary.project_id)?
             .into_iter()
@@ -140,8 +148,84 @@ impl Workbench {
         Ok(self.with_project(&project, |p| CheckView {
             attempt: p.machine.attempt(thread).cloned(),
             pending: p.machine.keep_reason(thread) == Some(Reason::Checking),
+            running: p.machine.running().is_some_and(|run| run.attempt == thread),
+            reason: p.machine.keep_reason(thread).or_else(|| {
+                // The machine tracks an attempt from its first check: before that, nobody has checked it.
+                p.machine.attempt(thread).is_none().then_some(Reason::NeverChecked)
+            }),
             head,
         }))
+    }
+
+    /// "Keep this one" on `thread` starts its merge: the machine ends the attempt's own check, and holds the group
+    /// until [`Workbench::keep_ended`]. It does nothing in a project where no check ever ran.
+    pub(crate) async fn keep_started(&self, thread: &str) {
+        let Ok(record) = self.record(thread) else {
+            return;
+        };
+        let summary = record.summary;
+        let project = summary.project_id.clone();
+        let Some(group) = fan_out_group(&summary) else {
+            return;
+        };
+        if !self.has_checks(&project) {
+            return;
+        }
+        // Git runs off the async threads, as in `check_view`.
+        let (workbench, id) = (self.clone(), thread.to_string());
+        let Ok(Ok(head)) = nexus_task::spawn_blocking(move || workbench.attempt_head(&id)).await else {
+            return;
+        };
+        let attempt = thread.to_string();
+        // Track first: an attempt no one checked is not in the machine, and its siblings' checks must still end.
+        let effects = self.with_project(&project, |p| {
+            let now = now_ms();
+            let events = [
+                Event::Track {
+                    attempt: attempt.clone(),
+                    group,
+                    head: head.clone(),
+                },
+                Event::HeadMoved {
+                    attempt: attempt.clone(),
+                    head,
+                },
+                // The person was asked already: the card shows the reason first.
+                Event::Keep {
+                    attempt,
+                    confirmed: true,
+                },
+            ];
+            events
+                .into_iter()
+                .flat_map(|event| p.machine.apply(now, event))
+                .collect::<Vec<_>>()
+        });
+        self.carry_out(&project, effects).await;
+    }
+
+    /// The merge of the attempt `thread` ended. `merged`: it succeeded, so the checks of its siblings end with them.
+    /// Else, a conflict for example, the siblings keep their checks and the attempt may be kept again.
+    pub(crate) async fn keep_ended(&self, thread: &str, merged: bool) {
+        let Ok(record) = self.record(thread) else {
+            return;
+        };
+        let project = record.summary.project_id;
+        if !self.has_checks(&project) {
+            return;
+        }
+        let attempt = thread.to_string();
+        let event = if merged {
+            Event::Merged { attempt }
+        } else {
+            Event::MergeFailed { attempt }
+        };
+        self.drive(&project, event).await;
+    }
+
+    fn has_checks(&self, project: &str) -> bool {
+        let checks = self.inner.checks.lock().unwrap_or_else(|p| p.into_inner());
+        checks.projects.contains_key(project)
     }
 
     /// Sets the time limit of the checks that start from now on ([`CHECK_LIMIT`] until then).
