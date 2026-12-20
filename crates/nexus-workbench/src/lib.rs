@@ -208,6 +208,7 @@ mod turn_stop;
 pub mod update_restart;
 pub mod usage;
 pub mod verify;
+pub mod verify_run;
 mod voice_call;
 pub mod wake;
 pub mod work_folds;
@@ -1618,6 +1619,8 @@ struct Inner {
     /// Whether agy offers its `auto` mode on this computer's sign-in, as its last run said ([`Out::AutoOffered`]);
     /// None until a run says. agy's arguments depend on it ([`harness::antigravity::args`]).
     agy_auto: Mutex<HashMap<Option<String>, bool>>,
+    /// The checks of each project's fan-out attempts ([`verify_run`]).
+    checks: Mutex<verify_run::Checks>,
 }
 
 /// Protect session preparation, setup scripts, and messages before they register a live agent. Each one is a
@@ -2497,6 +2500,7 @@ impl Workbench {
                 hooks: Mutex::new(None),
                 first_action: Mutex::default(),
                 agy_auto: Mutex::default(),
+                checks: Mutex::default(),
             }),
         };
         // A shared-terminal command that starts or ends changes what its session left running: show it again.
