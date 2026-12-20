@@ -199,10 +199,16 @@ impl Workbench {
             self.close_terminal(attempt, &terminal).await;
             return;
         }
+        // A person's read returns on the first unread byte. Without a cursor, every read after the first byte would
+        // return at once, and this loop would spin until the check ends.
+        let mut after = 0;
         loop {
-            let args = json!({ "id": terminal, "wait_ms": 1000 });
-            let read = self.terminal(attempt, "read", args, true).await;
-            if let Some(code) = read.ok().and_then(|view| view["terminal"]["exitCode"].as_i64()) {
+            let args = json!({ "id": terminal, "after": after, "wait_ms": 1000 });
+            let read = self.terminal(attempt, "read", args, true).await.ok();
+            if let Some(next) = read.as_ref().and_then(|view| view["next"].as_u64()) {
+                after = next;
+            }
+            if let Some(code) = read.and_then(|view| view["terminal"]["exitCode"].as_i64()) {
                 let outcome = if code == 0 { Outcome::Passed } else { Outcome::Failed };
                 self.drive(project, Event::Finished { check, outcome }).await;
                 self.release_check(project, check).await;
