@@ -25,7 +25,7 @@ fn script(id: &str, command: &str) -> ProjectScript {
 }
 
 /// A lead with one finished attempt per title, and the project's commands.
-async fn attempts(s: &Setup, titles: &[&str]) -> Vec<String> {
+pub(crate) async fn attempts(s: &Setup, titles: &[&str]) -> Vec<String> {
     let git_user = s.root.join("repo");
     git(&git_user, &["config", "user.name", "T"]);
     git(&git_user, &["config", "user.email", "t@example.com"]);
@@ -86,7 +86,7 @@ fn screen(s: &Setup, threads: &[String]) {
     }
 }
 
-fn setup_checks(name: &str) -> Setup {
+pub(crate) fn setup_checks(name: &str) -> Setup {
     setup_with(name, Limits::default(), true, |config| Config {
         terminal: true,
         ..config
@@ -123,7 +123,7 @@ async fn terminals_listed(s: &Setup, thread: &str, count: usize) {
     }
 }
 
-fn worktree(s: &Setup, thread: &str) -> std::path::PathBuf {
+pub(crate) fn worktree(s: &Setup, thread: &str) -> std::path::PathBuf {
     let worktree = support::thread(&s.workbench, thread).worktree;
     Path::new(&worktree.unwrap_or_else(|| panic!("{thread} has no worktree")).path).to_path_buf()
 }

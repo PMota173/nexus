@@ -1,4 +1,4 @@
-//! Runs the checks that [`crate::verify`] decides on. Part 2 of #2010: nothing calls it from the app yet.
+//! Runs the checks that [`crate::verify`] decides on. Part 2 of #2010: only the `verify_sessions` tool calls it.
 //!
 //! The person picks the check from the project's commands ([`crate::scripts`]), never from the repository. The check
 //! runs in the shared terminal, in the attempt's worktree, one at a time per project. A check closes its terminal when
@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::verify::{Attempt, CHECK_LIMIT, CheckId, Effect, Event, Machine, Outcome, Reason};
 use crate::{Result, Workbench, now_ms};
 
-const REFUSED: &str = "Verified fan-out is off. Set NEXUS_VERIFY_FAN_OUT=1.";
+pub(crate) const REFUSED: &str = "Verified fan-out is off. Set NEXUS_VERIFY_FAN_OUT=1.";
 
 /// Whether the person turned verified fan-out on: `NEXUS_VERIFY_FAN_OUT` is `on`, `1` or `true`.
 pub fn enabled_by_env() -> bool {
@@ -27,6 +27,14 @@ struct Project {
     commands: HashMap<String, String>,
     /// The attempt and terminal of each running check.
     terminals: HashMap<CheckId, (String, String)>,
+}
+
+/// An attempt as [`Workbench::check_view`] reads it.
+pub(crate) struct CheckView {
+    pub attempt: Option<Attempt>,
+    /// A check of the attempt waits or runs.
+    pub pending: bool,
+    pub head: Option<String>,
 }
 
 #[derive(Default)]
@@ -108,6 +116,32 @@ impl Workbench {
         let attempt = thread.to_string();
         self.drive(&project, Event::HeadMoved { attempt, head }).await;
         Ok(self.with_project(&project, |p| p.machine.attempt(thread).cloned()))
+    }
+
+    /// What the machine knows of attempt `thread`, read in one step under the lock: the attempt (None until a check was
+    /// asked for), whether a check waits or runs, and the head read from git now. An attempt with no commit yet has no
+    /// head, and that is not an error. Git runs off the async threads.
+    pub(crate) async fn check_view(&self, thread: &str) -> Result<CheckView> {
+        let project = self.record(thread)?.summary.project_id;
+        let (workbench, id) = (self.clone(), thread.to_string());
+        let head = nexus_task::spawn_blocking(move || workbench.attempt_head(&id).ok())
+            .await
+            .map_err(|error| error.to_string())?;
+        if let Some(head) = head.clone() {
+            self.drive(
+                &project,
+                Event::HeadMoved {
+                    attempt: thread.to_string(),
+                    head,
+                },
+            )
+            .await;
+        }
+        Ok(self.with_project(&project, |p| CheckView {
+            attempt: p.machine.attempt(thread).cloned(),
+            pending: p.machine.keep_reason(thread) == Some(Reason::Checking),
+            head,
+        }))
     }
 
     /// Sets the time limit of the checks that start from now on ([`CHECK_LIMIT`] until then).
