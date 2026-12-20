@@ -49,9 +49,11 @@ impl Workbench {
     /// this one, so it is `pub`.
     pub async fn run_check(&self, thread: &str, script_id: &str) -> Result<()> {
         let summary = self.record(thread)?.summary;
-        let group = summary
+        let parent = summary
             .parent_thread_id
             .ok_or("Only an attempt of a fan-out has checks.")?;
+        // The compare card groups a fan-out by the turn that started it. A parent can start more than one.
+        let group = summary.group_id.unwrap_or(parent);
         let command = self
             .project_scripts(&summary.project_id)?
             .into_iter()
@@ -146,7 +148,7 @@ impl Workbench {
 
     fn start_check(&self, project: &str, check: CheckId, attempt: String) {
         let (workbench, project) = (self.clone(), project.to_string());
-        tokio::spawn(async move { workbench.watch_check(&project, check, &attempt).await });
+        nexus_task::spawn(async move { workbench.watch_check(&project, check, &attempt).await });
     }
 
     /// Closes the terminal: it stops its process, and the shared terminal's list no longer shows it.

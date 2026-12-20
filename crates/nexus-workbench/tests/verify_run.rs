@@ -61,7 +61,7 @@ fn screen(s: &Setup, threads: &[String]) {
     }
     for thread in threads {
         let (workbench, thread) = (s.workbench.clone(), thread.clone());
-        tokio::spawn(async move {
+        nexus_task::spawn(async move {
             let mut answered = std::collections::HashSet::new();
             loop {
                 let listed = workbench.terminal(&thread, "list", serde_json::json!({}), true).await;
@@ -161,6 +161,22 @@ async fn a_verdict_names_its_commit_and_a_new_commit_makes_it_stale() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     verdict(&s, &attempt, Outcome::Failed).await;
+}
+
+/// An attempt is grouped as the compare card groups it, by the turn that started it, not by its parent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_attempt_joins_the_group_of_the_turn_that_started_it() {
+    let s = setup_checks("check-group");
+    let attempt = attempts(&s, &["A"]).await.remove(0);
+    let thread = support::thread(&s.workbench, &attempt);
+    let turn = thread.group_id.expect("a fan-out attempt has a group id");
+    assert_ne!(Some(&turn), thread.parent_thread_id.as_ref());
+    s.workbench
+        .run_check(&attempt, "pass")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let tracked = verdict(&s, &attempt, Outcome::Passed).await;
+    assert_eq!(tracked.group, turn);
 }
 
 /// One check runs at a time per project: B, which would pass at once, waits until A is stopped.
